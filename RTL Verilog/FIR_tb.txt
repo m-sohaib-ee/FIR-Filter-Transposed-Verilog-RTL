@@ -1,0 +1,79 @@
+// FIR Filter Test Bench
+module FIR_tb;
+  // DUT signals 
+  reg clk;
+  reg en;
+  reg reset_n;
+  reg signed [15:0] Xin;      // 16-bit input
+  wire signed [31:0] Y;     // 32-bit output
+  
+  // Instantiate DUT 
+  FIR dut (
+    .clk(clk),
+    .en(en),
+    .reset_n(reset_n),
+    .Xin(Xin),
+    .Y(Y)
+  ); 
+  
+  localparam Sample = 2205; // Total number smaples of input signal 
+  reg [15:0] VECTORS [0:Sample];
+  integer i;
+  integer outfile;
+  
+  always #5 clk = ~clk;     // 
+  
+  initial begin
+    // Initialize
+    clk = 0;
+    en = 0;
+    reset_n = 0;
+    Xin = 0;
+    i = 0;
+   //Y =0;
+    
+    $display("Testing FIR with Vectors");
+    
+    $readmemh("mixed_signal_hex.txt",VECTORS);
+    // Open output file (create or overwrite)
+	outfile = $fopen("fir_out64.txt","w");
+	if (outfile == 0) begin 
+	$display("Error : can't open the file ");
+	
+	end
+	
+    // Reset sequence
+    #20 reset_n = 1;
+    #5 en = 1;
+ 
+    for(i=0;i<2205;i=i+1) begin
+     @(posedge clk);  
+      Xin <= VECTORS[i];
+    end
+    
+    // Wait for processing , extra cycles
+    #800; //  
+     
+    $display("Final Output Y = %b (%0d)", Y, Y);
+    $display("Simulation completed at time: %0t ns", $time);
+	
+	 $fclose(outfile);   // close file
+
+    $finish;
+  end
+  
+  // Monitor - display every clock cycle when enabled
+  always @(posedge clk) begin
+    //$display("Time: %0t ns - clk: %b, reset_n: %b, en: %b, X: %0d, Y: %0d", 
+     //        $time, clk, reset_n, en, X, Y);
+		
+      if (en && reset_n) begin
+      // Console monitor
+      $display("Time: %0t ns - X: %0d, Y: %0d", $time, Xin, Y);
+      // File dump (signed binary)
+      $fwrite(outfile, "%b\n", Y);
+      end
+
+  end
+  
+endmodule

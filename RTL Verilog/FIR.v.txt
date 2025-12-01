@@ -1,0 +1,161 @@
+//****************************************************************************
+//  Transposed Fir filter Low Pass 64th order, cuttoff =3khZ , Hamming Window,
+//  Input & coefficients are Q1.15 format,output in Q2.30(convert back to  float in python script)
+//  Revision 1.0
+//****************************************************************************
+
+module FIR # (parameter Data_In_Width=16,
+		      parameter Data_Out_Width=32,
+		      parameter ORDER=64,  //taps 65
+	          parameter Coeff_Width=16)
+
+(input wire clk,
+ input wire en,
+ input wire reset_n,
+ input wire signed [Data_In_Width-1:0] Xin , 
+ output reg signed  [Data_Out_Width-1:0] Y
+    );
+	
+
+//---------------------------------------------------------------  
+	//Filter Coefficients h regfile/memory 
+	reg signed [Coeff_Width-1:0] h [ORDER:0];
+	
+	// multiplier pipelining reg
+	reg signed [Data_Out_Width-1:0] mult_reg [0:ORDER];
+	
+	// Accumulator
+	reg signed [Data_Out_Width-1:0] acc [0:ORDER];
+	
+   //INPUT reg X
+       reg signed [Data_In_Width-1:0] X;
+	   
+   // XM pipelining reg
+	   reg signed [Data_In_Width-1:0] XM [0:ORDER];
+                                                                             
+//-----------------------------------------------------------------
+	integer i;
+//-----------------------------------------------------------------	
+
+	// initialization Filter Coefficients , synchronous reset
+	 always @(posedge clk) begin
+      if (!reset_n) begin
+      //  coefficients       
+    h[0]  = 16'h0017;
+    h[1]  = 16'h0011;
+    h[2]  = 16'h0008;
+    h[3]  = 16'hFFFA;
+    h[4]  = 16'hFFE8;
+    h[5]  = 16'hFFD4;
+    h[6]  = 16'hFFC1;
+    h[7]  = 16'hFFB7;
+    h[8]  = 16'hFFBB;
+    h[9]  = 16'hFFD4;
+    h[10] = 16'h0003;
+    h[11] = 16'h0046;
+    h[12] = 16'h0092;
+    h[13] = 16'h00D7;
+    h[14] = 16'h0102;
+    h[15] = 16'h00FD;
+    h[16] = 16'h00BA;
+    h[17] = 16'h0034;
+    h[18] = 16'hFEF6;
+    h[19] = 16'hFD99;
+    h[20] = 16'hFB87;
+    h[21] = 16'hFD32;
+    h[22] = 16'hFD10;
+    h[23] = 16'hFB8F;
+    h[24] = 16'hFDCA;
+    h[25] = 16'h0067;
+    h[26] = 16'h036B;
+    h[27] = 16'h0681;
+    h[28] = 16'h09BD;
+    h[29] = 16'h0CC4;
+    h[30] = 16'h0F3E;
+    h[31] = 16'h10DC;
+    h[32] = 16'h116C;
+    h[33] = 16'h10DC;
+    h[34] = 16'h0F3E;
+    h[35] = 16'h0CC4;
+    h[36] = 16'h09BD;
+    h[37] = 16'h0681;
+    h[38] = 16'h036B;
+    h[39] = 16'h0067;
+    h[40] = 16'hFDCA;
+    h[41] = 16'hFB8F;
+    h[42] = 16'hFD10;
+    h[43] = 16'hFD32;
+    h[44] = 16'hFB87;
+    h[45] = 16'hFD99;
+    h[46] = 16'hFEF6;
+    h[47] = 16'h0034;
+    h[48] = 16'h00BA;
+    h[49] = 16'h00FD;
+    h[50] = 16'h0102;
+    h[51] = 16'h00D7;
+    h[52] = 16'h0092;
+    h[53] = 16'h0046;
+    h[54] = 16'h0003;
+    h[55] = 16'hFFD4;
+    h[56] = 16'hFFBB;
+    h[57] = 16'hFFB7;
+    h[58] = 16'hFFC1;
+    h[59] = 16'hFFD4;
+    h[60] = 16'hFFE8;
+    h[61] = 16'hFFFA;
+    h[62] = 16'h0008;
+    h[63] = 16'h0011;
+    h[64] = 16'h0017;  
+      end
+ 
+     end
+	 
+	  
+
+//----Transposed FiIR Filter  ------------------------------------ 
+//--- reseting  input/output , accumulator ,Mult  registers-------
+
+	 always @(posedge clk ) begin
+	    
+	    X <= Xin;
+	   
+	     if (!reset_n)begin
+		   
+		   for(i=0;i<=ORDER;i=i+1)begin
+		     acc[i] <= 0; 
+		    mult_reg[i] <=0 ; 
+		    XM[i] <=  X;                
+		   end
+		   
+		    X <= 0;  
+		    Y <= 0;
+		 end
+		 
+//-------- if en, start  filter processing-------------------------
+		 else if(en)begin
+			
+			for(i=ORDER;i>=0;i=i-1)begin    
+				
+				if (i == ORDER) begin
+				XM[i] <=  X;
+				mult_reg[i] <= h[i] * XM[i];    //last Tap processing
+				acc[i]  <= mult_reg[i];     
+				end
+				
+				else   begin
+				XM[i] <=  X;
+				mult_reg[i] <= h[i]*XM[i];               
+				acc[i]  <= mult_reg[i] + acc[i +1];
+				end
+			 
+			 end	
+		  
+		       Y<= acc[0];
+		 end  
+		       else 
+		       
+                Y <= Y; // hold previous output 	  
+	  end
+    
+endmodule
+

@@ -1,0 +1,80 @@
+import numpy as np 
+import matplotlib.pyplot as plt
+
+# ---------------- User Settings ----------------
+file_name = "fir_out64.txt"  # FIR filter output file
+Q_FORMAT = 30
+FS = 44100  # Sampling frequency (Hz)
+
+# ---------------- Load Data from File ----------------
+def load_fir_output(file_name):
+    data = []
+    valid_mask = []  # keep track of valid samples
+    with open(file_name, "r") as f:
+        for line in f:
+            val = line.strip()
+            if not val or "x" in val or "X" in val:
+                data.append(np.nan)  # mark undefined as NaN (not zero)
+                valid_mask.append(False)
+                continue
+            try:
+                dec = int(val, 2)
+            except ValueError:
+                data.append(np.nan)
+                valid_mask.append(False)
+                continue
+            if dec & (1 << 31):  # 2's complement
+                dec -= (1 << 32)
+            data.append(dec)
+            valid_mask.append(True)
+    return np.array(data, dtype=float) / (2 ** Q_FORMAT), np.array(valid_mask, dtype=bool)
+
+# ---------------- Main Processing ----------------
+fir_out, valid_mask = load_fir_output(file_name)
+N = len(fir_out)
+print(f" Loaded {N} samples ({np.sum(valid_mask)} valid, {np.sum(~valid_mask)} undefined) from '{file_name}'")
+
+# ---------------- Time Domain Plot ----------------
+t = np.arange(N) / FS  # seconds
+t_ms = t * 1e3  # milliseconds
+mask_30ms = t_ms <= 15  # first 15 ms
+
+plt.figure(figsize=(14, 3))
+
+# Plot valid samples with solid line, undefined as dotted line
+plt.plot(t_ms[mask_30ms], fir_out[mask_30ms], label="FIR Output", color='b')
+plt.plot(t_ms[mask_30ms][~valid_mask[mask_30ms]], 
+         np.zeros(np.sum(~valid_mask[mask_30ms])), 
+         'r.', label="Undefined samples")
+
+plt.title("FIR Filter Output - Time Domain (First 15 ms)")
+plt.xlabel("Time (ms)")
+plt.ylabel("Amplitude")
+plt.grid(True)
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+# ---------------- Frequency Domain Plot ----------------
+# Use only VALID samples (exclude undefined ones)
+fir_out_valid = fir_out[valid_mask]
+N_valid = len(fir_out_valid)
+
+if N_valid > 0:
+    fft_out = np.fft.fft(fir_out_valid * np.hamming(N_valid))
+    fft_mag = np.abs(fft_out[:N_valid // 2])
+    fft_mag_db = 20 * np.log10(fft_mag / np.max(fft_mag) + 1e-12)
+    freqs = np.fft.fftfreq(N_valid, 1 / FS)[:N_valid // 2] / 1000  # Hz → kHz
+
+    plt.figure(figsize=(10, 2.7))
+    plt.plot(freqs, fft_mag_db, label="|FFT| (dB)")
+    plt.title("FIR Filter Output - Frequency Domain")
+    plt.xlabel("Frequency (kHz)")
+    plt.ylabel("Magnitude (dB)")
+    plt.xlim(0, FS / 2000)
+    plt.grid(True)
+    plt.legend() 
+    plt.tight_layout()
+    plt.show()
+else:
+    print(" No valid samples found for FFT computation.") 

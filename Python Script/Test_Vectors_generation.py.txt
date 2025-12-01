@@ -1,0 +1,73 @@
+import numpy as np 
+import matplotlib.pyplot as plt
+import os
+# ---------------- Parameters ----------------
+fs = 44100                # Sampling frequency (Hz)
+duration = 0.05           # seconds
+t = np.arange(0, duration, 1/fs)
+N = len(t)
+# ---------------- Generate signals ----------------
+signal = np.sin(2*np.pi*2000*t)
+noise  = 0.3*np.sin(2*np.pi*6000*t) + 0.2*np.sin(2*np.pi*8000*t)
+
+mixed_signal = signal + noise
+
+# ---------------- Plot time-domain signals ----------------
+plt.figure(figsize=(14,2))
+plt.plot(t[:500], signal[:500])
+plt.title("Low-frequency signal (2 kHz)")
+plt.xlabel("Time (s)"); plt.ylabel("Amplitude"); plt.grid(True)
+
+plt.figure(figsize=(12,2))
+plt.plot(t[:500], noise[:500])
+plt.title("High-frequency noise (6kHz + 8kHz)")
+plt.xlabel("Time (s)"); plt.ylabel("Amplitude"); plt.grid(True)
+
+plt.figure(figsize=(14,3))
+plt.plot(t[:650], mixed_signal[:650])
+plt.title("Mixed signal (signal + noise)")
+plt.xlabel("Time (s)"); plt.ylabel("Amplitude"); plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+# ---------------- Frequency Spectrum (Magnitude in dB) ----------------
+Y = np.fft.rfft(mixed_signal)
+freqs = np.fft.rfftfreq(N, 1/fs)
+mag = np.abs(Y) / (N/2)
+mag_db = 20 * np.log10(mag + 1e-12)  # avoid log(0)
+
+plt.figure(figsize=(12,2.5))
+plt.plot(freqs, mag_db)
+plt.title("Magnitude Spectrum (in dB)")
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("Magnitude (dB)")
+plt.xlim(0, fs/2)
+plt.ylim(-100, 0)  # optional: adjust for better visual scaling
+plt.grid(True)
+plt.tight_layout()
+plt.show()
+
+# ---------------- Convert to int16 (Q1.15) ----------------
+max_abs = np.max(np.abs(mixed_signal))
+scale = 0.9999 / max_abs
+scaled = mixed_signal * scale
+int16_vals = np.round(scaled * (2**15 - 1)).astype(np.int16)
+hex_vals = [format(int(v) & 0xFFFF, '04X') for v in int16_vals]
+
+# ---------------- Save test vectors (for FIR input) ----------------
+out_dir = "test_vectors_fir64"
+os.makedirs(out_dir, exist_ok=True)
+
+with open(f"{out_dir}/signal_dec.txt", "w") as f:
+    for v in np.round(signal*(2**15-1)).astype(np.int16):
+        f.write(f"{int(v)}\n")
+
+with open(f"{out_dir}/noise_dec.txt", "w") as f:
+    for v in np.round(noise*(2**15-1)).astype(np.int16):
+        f.write(f"{int(v)}\n")
+
+with open(f"{out_dir}/mixed_signal_hex.txt", "w") as f:
+    for h in hex_vals:
+        f.write(h + "\n")
+
+print("FIR input test vectors in:", out_dir)
